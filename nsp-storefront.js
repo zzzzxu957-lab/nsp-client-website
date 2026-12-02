@@ -334,7 +334,7 @@
   function bindAdminEvents() {
     document.addEventListener("click",async function (e) {
       var tab = e.target.closest("[data-admin-tab]");
-      if (tab) { var panel = $("#nspAdminPanel"); if (panel) panel.innerHTML = adminPanel(tab.dataset.adminTab); $$("[data-admin-tab]").forEach(function (b) { b.classList.toggle("active",b === tab); }); return; }
+      if (tab) { try { await reloadAdmin(tab.dataset.adminTab); } catch (err) { alert(err.message || "Не удалось открыть раздел."); } return; }
       if (e.target.closest("[data-admin-refresh]")) { try { await reloadAdmin(($("[data-admin-tab].active") || {}).dataset.adminTab || "orders"); } catch (err) { alert(err.message); } return; }
       var so = e.target.closest("[data-save-order]");
       if (so) {
