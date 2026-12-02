@@ -189,6 +189,20 @@
     };
   }
 
+  async function syncAdminLink(s) {
+    var nav = $("#mainNav"), old = $("#nspAdminLink");
+    if (old) old.remove();
+    if (!s || !nav) return;
+    try {
+      await adminRequest("orders");
+      var link = document.createElement("a");
+      link.id = "nspAdminLink";
+      link.href = "#admin";
+      link.textContent = "Панель управления";
+      nav.appendChild(link);
+    } catch (ignore) {}
+  }
+
   async function adminRequest(path, options) {
     options = options || {}; var s = sessionNow || await getSession();
     if (!s) throw new Error("Сначала войдите в аккаунт.");
@@ -302,6 +316,7 @@
     sessionNow = nextSession;
     var button = $("#nspAccountButton"); if (button) button.textContent = nextSession ? "Кабинет" : "Войти";
     if (location.hash === "#account") renderAccount();
+    syncAdminLink(nextSession);
   });
-  getSession().then(function (s) { var button = $("#nspAccountButton"); if (button) button.textContent = s ? "Кабинет" : "Войти"; }).catch(function () {});
+  getSession().then(function (s) { var button = $("#nspAccountButton"); if (button) button.textContent = s ? "Кабинет" : "Войти"; return syncAdminLink(s); }).catch(function () {});
 })();
