@@ -1,0 +1,22 @@
+name: NSP branch validation
+on:
+  push:
+    branches:
+      - backend-integration
+  pull_request:
+    branches:
+      - main
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check storefront JavaScript syntax
+        run: node --check nsp-storefront.js
+      - name: Check HTML file exists and is non-empty
+        run: test -s index.html
