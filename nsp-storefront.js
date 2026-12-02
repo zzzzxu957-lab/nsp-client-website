@@ -13,7 +13,7 @@
   var money = function (v) { return v == null ? "Не указана" : Number(v).toLocaleString("ru-RU") + " сом"; };
   var when = function (v) { return v ? new Date(v).toLocaleString("ru-RU") : "—"; };
   var labels = {new:"Новый",confirmed:"Подтверждён",preparing:"Собирается",ready:"Готов",completed:"Завершён",cancelled:"Отменён",unpaid:"Не оплачен",pending:"Ожидает оплаты",paid:"Оплачен",refunded:"Возврат",failed:"Ошибка оплаты"};
-  var sessionNow = null, adminData = {orders:[],products:[],consultations:[]}, busy = false;
+  var sessionNow = null, adminData = {orders:[],products:[],consultations:[],partnerLeads:[],news:[]}, busy = false;
 
   var css = document.createElement("style");
   css.id = "nsp-storefront-v1";
@@ -189,6 +189,40 @@
     };
   }
 
+  async function renderNewsPage(category) {
+    var isPartner = category === "partner-news";
+    var title = isPartner ? "Новости партнёров" : "Новости компании";
+    $("#pageRoot").innerHTML = '<section class="nsp-ext-page"><header><div class="nsp-ext-kicker">ИНФОРМАЦИОННЫЙ РАЗДЕЛ</div><h1>' + title + '</h1><p class="nsp-ext-lead">' + (isPartner ? "События, публикации и объявления партнёрского сообщества." : "Новости и обновления компании.") + '</p></header><div id="nspNewsList"><div class="nsp-ext-card">Загружаем публикации…</div></div></section>';
+    try {
+      var result = await db.from("news_posts").select("id,title,excerpt,body,image_url,author,published_at,created_at").eq("category",category).eq("is_published",true).order("published_at",{ascending:false}).limit(50);
+      if (result.error) throw result.error;
+      var items = result.data || [], box = $("#nspNewsList");
+      if (!items.length) { box.innerHTML = '<div class="nsp-ext-card nsp-ext-empty">Публикаций пока нет. Материалы появятся здесь после их добавления администратором.</div>'; return; }
+      box.innerHTML = items.map(function(p){return '<article class="nsp-news-card">' + (p.image_url ? '<img class="nsp-news-image" src="' + esc(p.image_url) + '" alt="' + esc(p.title) + '" loading="lazy">' : '') + '<div class="nsp-news-meta">' + when(p.published_at || p.created_at) + (p.author ? ' · ' + esc(p.author) : '') + '</div><h2>' + esc(p.title) + '</h2>' + (p.excerpt ? '<p class="nsp-ext-lead">' + esc(p.excerpt) + '</p>' : '') + '<div class="nsp-news-body">' + esc(p.body) + '</div></article>';}).join("");
+    } catch(err) { var box=$("#nspNewsList"); if(box) box.innerHTML='<div class="nsp-ext-card nsp-ext-alert error">' + esc(err.message || "Не удалось загрузить публикации.") + '</div>'; }
+  }
+
+  function partnerLeadSubmit(form) {
+    if (!form || form.dataset.nspBound === "1") return;
+    form.dataset.nspBound = "1";
+    form.addEventListener("submit", async function(e) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      var f = new FormData(form), btn = form.querySelector('[type="submit"]');
+      var note = form.querySelector("[data-partner-notice]");
+      if (!note) { note=document.createElement("div"); note.setAttribute("data-partner-notice",""); note.className="fine-print"; form.appendChild(note); }
+      var payload = {sponsorId:"7742321",fullName:String(f.get("fullName")||"").trim(),region:String(f.get("region")||"").trim(),locality:String(f.get("locality")||"").trim(),serviceCenter:String(f.get("serviceCenter")||"").trim(),mobile:String(f.get("mobile")||"").trim(),address:String(f.get("address")||"").trim(),email:String(f.get("email")||"").trim(),wasPartner:f.get("wasPartner")==="on",mailing:f.get("mailing")==="on",terms:f.get("terms")==="on",website:""};
+      btn.disabled=true; btn.textContent="Отправляем заявку…"; note.textContent="";
+      try {
+        var result=await db.functions.invoke("submit-partner-lead",{body:payload});
+        if(result.error) throw result.error;
+        if(!result.data || !result.data.id) throw new Error("Сервер не подтвердил получение заявки.");
+        form.reset(); note.textContent="Заявка принята и сохранена. Куратор свяжется с вами по указанному телефону.";
+      } catch(err) { note.textContent=err.message || "Не удалось отправить заявку. Попробуйте позже."; note.style.color="#a83232"; }
+      finally { btn.disabled=false; btn.textContent="Отправить заявку"; }
+    }, true);
+  }
+  document.addEventListener("submit",function(e){if(e.target && e.target.id==="partnerLeadForm") partnerLeadSubmit(e.target);},true);
+
   async function syncAdminLink(s) {
     var nav = $("#mainNav"), old = $("#nspAdminLink");
     if (old) old.remove();
@@ -213,7 +247,7 @@
   }
   function adminPanel(tab) {
     var data = adminData;
-    var head = '<div class="nsp-ext-tabs"><button data-admin-tab="orders" class="' + (tab === "orders" ? "active" : "") + '">Заказы (' + data.orders.length + ')</button><button data-admin-tab="products" class="' + (tab === "products" ? "active" : "") + '">Товары (' + data.products.length + ')</button><button data-admin-tab="consultations" class="' + (tab === "consultations" ? "active" : "") + '">Консультации (' + data.consultations.length + ')</button></div>';
+    var head = '<div class="nsp-ext-tabs"><button data-admin-tab="orders" class="' + (tab === "orders" ? "active" : "") + '">Заказы (' + data.orders.length + ')</button><button data-admin-tab="products" class="' + (tab === "products" ? "active" : "") + '">Товары (' + data.products.length + ')</button><button data-admin-tab="consultations" class="' + (tab === "consultations" ? "active" : "") + '">Консультации (' + data.consultations.length + ')</button><button data-admin-tab="partner-leads" class="' + (tab === "partner-leads" ? "active" : "") + '">Партнёры (' + data.partnerLeads.length + ')</button><button data-admin-tab="news" class="' + (tab === "news" ? "active" : "") + '">Новости (' + data.news.length + ')</button></div>';
     var body = "";
     if (tab === "orders") body = '<div class="nsp-ext-card"><h2>Заказы</h2><button class="nsp-ext-link" data-admin-refresh>Обновить</button>' +
       (data.orders.length ? '<div class="nsp-ext-table-wrap"><table class="nsp-ext-table"><thead><tr><th>Заказ / дата</th><th>Покупатель</th><th>Состав</th><th>Сумма</th><th>Статус</th><th>Оплата</th><th></th></tr></thead><tbody>' +
@@ -223,6 +257,11 @@
       (data.consultations.length ? '<div class="nsp-ext-table-wrap"><table class="nsp-ext-table"><thead><tr><th>Дата</th><th>Клиент</th><th>Тема и сообщение</th><th>Статус</th><th></th></tr></thead><tbody>' +
       data.consultations.map(function (o) { return '<tr><td>' + when(o.created_at) + '<br>' + esc(o.preferred_date || "") + '</td><td>' + esc(o.customer_name) + '<br>' + esc(o.phone) + '</td><td>' + esc(o.topic || "—") + '<br>' + esc(o.message || "") + '</td><td><select data-consult-status="' + esc(o.id) + '">' + ["new","contacted","scheduled","completed","cancelled"].map(function (v) { return '<option value="' + v + '"' + (o.status === v ? " selected" : "") + '>' + labels[v] + '</option>'; }).join("") + '</select></td><td><button class="nsp-ext-btn secondary" data-save-consult="' + esc(o.id) + '">Сохранить</button></td></tr>'; }).join("") +
       '</tbody></table></div>' : '<div class="nsp-ext-empty">Пока нет заявок.</div>') + '</div>';
+    else if (tab === "partner-leads") body = '<div class="nsp-ext-card"><h2>Заявки на регистрацию партнёров</h2><button class="nsp-ext-link" data-admin-refresh>Обновить</button>' +
+      (data.partnerLeads.length ? '<div class="nsp-ext-table-wrap"><table class="nsp-ext-table"><thead><tr><th>Дата</th><th>ФИО / контакты</th><th>Регион / адрес</th><th>Данные</th><th>Статус</th><th></th></tr></thead><tbody>' +
+      data.partnerLeads.map(function(p){return '<tr><td>'+when(p.created_at)+'</td><td>'+esc(p.full_name)+'<br>'+esc(p.mobile)+'<br>'+esc(p.email)+'</td><td>'+esc(p.region)+', '+esc(p.locality)+'<br>'+esc(p.address)+'</td><td>Спонсор: '+esc(p.sponsor_id)+'<br>СЦ: '+esc(p.service_center)+'<br>Ранее партнёр: '+(p.was_partner?'Да':'Нет')+'<br>Рассылка: '+(p.mailing_consent?'Да':'Нет')+'</td><td><select data-partner-status="'+esc(p.id)+'">'+[['new','Новая'],['contacted','Связались'],['submitted_to_nsp','Передана в NSP25'],['completed','Завершена'],['rejected','Отклонена']].map(function(v){return '<option value="'+v[0]+'"'+(p.status===v[0]?' selected':'')+'>'+v[1]+'</option>';}).join('')+'</select></td><td><button class="nsp-ext-btn secondary" data-save-partner="'+esc(p.id)+'">Сохранить</button></td></tr>';}).join('')+'</tbody></table></div>' : '<div class="nsp-ext-empty">Заявок пока нет.</div>')+'</div>';
+    else if (tab === "news") body = '<div class="nsp-ext-card"><div class="nsp-ext-actions"><h2>Публикации</h2><button class="nsp-ext-btn" data-new-news>Добавить публикацию</button></div><button class="nsp-ext-link" data-admin-refresh>Обновить</button>' +
+      (data.news.length ? '<div class="nsp-ext-table-wrap"><table class="nsp-ext-table"><thead><tr><th>Раздел</th><th>Заголовок</th><th>Дата</th><th>Статус</th><th></th></tr></thead><tbody>'+data.news.map(function(p){return '<tr><td>'+(p.category==='news'?'Новости компании':'Новости партнёров')+'</td><td>'+esc(p.title)+'</td><td>'+when(p.created_at)+'</td><td>'+(p.is_published?'Опубликовано':'Черновик')+'</td><td><button class="nsp-ext-btn secondary" data-edit-news="'+esc(p.id)+'">Изменить</button></td></tr>';}).join('')+'</tbody></table></div>' : '<div class="nsp-ext-empty">Публикаций пока нет.</div>')+'<div id="nspNewsEditor"></div></div>';
     else body = '<div class="nsp-ext-card"><div class="nsp-ext-actions"><h2>Каталог товаров</h2><button class="nsp-ext-btn" data-new-product>Добавить товар</button></div><div class="nsp-ext-table-wrap"><table class="nsp-ext-table"><thead><tr><th>Артикул</th><th>Название</th><th>Категория</th><th>Цена</th><th>Статус</th><th></th></tr></thead><tbody>' +
       data.products.map(function (p) { return '<tr><td>' + esc(p.sku || "—") + '</td><td>' + esc(p.name) + '</td><td>' + esc(p.category) + '</td><td>' + money(p.sale_price) + '</td><td>' + (p.is_active ? "Активен" : "Скрыт") + '</td><td><button class="nsp-ext-btn secondary" data-edit-product="' + esc(p.id) + '">Изменить</button></td></tr>'; }).join("") +
       '</tbody></table></div><div id="nspProductEditor"></div></div>';
@@ -231,8 +270,8 @@
   async function reloadAdmin(tab) {
     if (busy) return; busy = true;
     try {
-      var results = await Promise.all([adminRequest("orders"),adminRequest("products"),adminRequest("consultations")]);
-      adminData = {orders:results[0] || [], products:results[1] || [], consultations:results[2] || []};
+      var results = await Promise.all([adminRequest("orders"),adminRequest("products"),adminRequest("consultations"),adminRequest("partner-leads"),adminRequest("news")]);
+      adminData = {orders:results[0] || [], products:results[1] || [], consultations:results[2] || [], partnerLeads:results[3] || [], news:results[4] || []};
       var box = $("#nspAdminContent"); if (box) box.innerHTML = adminPanel(tab || "orders");
     } finally { busy = false; }
   }
@@ -274,6 +313,24 @@
     };
     $("[data-cancel-product]").onclick = function () { $("#nspProductEditor").innerHTML = ""; };
   }
+  function newsEditor(p) {
+    p=p||{}; var editing=Boolean(p.id), target=$("#nspNewsEditor");
+    target.innerHTML='<div class="nsp-ext-card"><h2>'+(editing?'Изменить публикацию':'Новая публикация')+'</h2><form id="nspNewsForm" class="nsp-admin-form">'+
+      '<label>Раздел<select name="category"><option value="news"'+(p.category==='news'?' selected':'')+'>Новости компании</option><option value="partner-news"'+(p.category==='partner-news'?' selected':'')+'>Новости партнёров</option></select></label>'+
+      '<label>Заголовок<input name="title" required minlength="3" maxlength="180" value="'+esc(p.title||'')+'"></label>'+
+      '<label>Краткий анонс<textarea name="excerpt" maxlength="500">'+esc(p.excerpt||'')+'</textarea></label>'+
+      '<label>Полный текст<textarea name="body" required maxlength="20000">'+esc(p.body||'')+'</textarea></label>'+
+      '<label>Ссылка на изображение (HTTPS)<input name="image_url" type="url" value="'+esc(p.image_url||'')+'"></label>'+
+      '<label>Автор / источник<input name="author" maxlength="100" value="'+esc(p.author||'')+'"></label>'+
+      '<label><input name="is_published" type="checkbox" style="width:auto" '+(p.is_published?'checked':'')+'> Опубликовать сразу</label>'+
+      '<div class="nsp-ext-actions"><button class="nsp-ext-btn" type="submit">Сохранить</button><button class="nsp-ext-btn secondary" type="button" data-cancel-news>Закрыть</button><span id="nspNewsNotice" class="nsp-ext-note"></span></div></form></div>';
+    $("#nspNewsForm").onsubmit=async function(e){e.preventDefault();var form=e.currentTarget,f=new FormData(form),btn=form.querySelector('[type="submit"]');btn.disabled=true;
+      var payload={category:f.get("category"),title:String(f.get("title")||"").trim(),excerpt:String(f.get("excerpt")||"").trim(),body:String(f.get("body")||"").trim(),image_url:String(f.get("image_url")||"").trim(),author:String(f.get("author")||"").trim(),is_published:f.get("is_published")==="on"};
+      try{await adminRequest(editing?"news/"+encodeURIComponent(p.id):"news",{method:editing?"PATCH":"POST",body:payload});showNotice($("#nspNewsNotice"),"Публикация сохранена.");await reloadAdmin("news");}
+      catch(err){showNotice($("#nspNewsNotice"),err.message||"Не удалось сохранить.",true);}finally{btn.disabled=false;}
+    };
+    $("[data-cancel-news]").onclick=function(){$("#nspNewsEditor").innerHTML="";};
+  }
   function bindAdminEvents() {
     document.addEventListener("click",async function (e) {
       var tab = e.target.closest("[data-admin-tab]");
@@ -294,6 +351,11 @@
         try { await adminRequest("consultations/" + encodeURIComponent(cid),{method:"PATCH",body:{status:cstatus}}); await reloadAdmin("consultations"); }
         catch (err) { alert(err.message); sc.disabled = false; } return;
       }
+      var sp = e.target.closest("[data-save-partner]");
+      if (sp) { var pid=sp.dataset.savePartner, pstatus=$('[data-partner-status="'+CSS.escape(pid)+'"]')?.value; sp.disabled=true; try { await adminRequest("partner-leads/"+encodeURIComponent(pid),{method:"PATCH",body:{status:pstatus}}); await reloadAdmin("partner-leads"); } catch(err){alert(err.message);sp.disabled=false;} return; }
+      if (e.target.closest("[data-new-news]")) { newsEditor(); return; }
+      var en = e.target.closest("[data-edit-news]");
+      if (en) { var np=adminData.news.find(function(x){return x.id===en.dataset.editNews;}); if(np) newsEditor(np); return; }
       if (e.target.closest("[data-new-product]")) { productEditor(); return; }
       var edit = e.target.closest("[data-edit-product]");
       if (edit) { var p = adminData.products.find(function (x) { return x.id === edit.dataset.editProduct; }); if (p) productEditor(p); }
@@ -307,6 +369,7 @@
       if (route === "account") renderAccount();
       else if (route === "consultation") renderConsultation();
       else if (route === "admin") renderAdmin();
+      else if (route === "news" || route === "partner-news") renderNewsPage(route);
       else originalRender();
     };
   }
