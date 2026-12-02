@@ -762,7 +762,7 @@ html{scroll-behavior:smooth;scroll-padding-top:88px}
   <script>
 // Заполнить после создания отдельного Supabase-проекта NSP.
 // Использовать только publishable key. Secret/service_role сюда не добавлять.
-window.NSP_SUPABASE_CONFIG = { url: "", publishableKey: "" };
+window.NSP_SUPABASE_CONFIG = { url: "https://vssaoaemiopynenithpo.supabase.co", publishableKey: "sb_publishable_JdzcZaaLNzUDCMC7yX21xg_u_ev38_j" };
 window.NSP_PAYMENT_CONFIG = {
   provider: "not_selected", // например: банк/платёжный агрегатор после договора
   enabled: false,
@@ -866,6 +866,7 @@ function renderHome(){
     <p class="nsp-eyebrow-v22">NATURE'S SUNSHINE <span>·</span> НЕЗАВИСИМЫЙ ПАРТНЁР В БИШКЕКЕ</p>
     <h1>Мы не лечим симптомы —<br><em>Мы возвращаем здоровье</em></h1>
     <p class="nsp-lede-v22">Каталог продукции Nature’s Sunshine с ценами в сомах. Найдите товар по названию или артикулу — без лишних шагов.</p>
+    <p class="nsp-search-note-v22">Сайт ведёт Севара Розиева — независимый партнёр Nature’s Sunshine, сервисный центр №399, Бишкек. Это независимый партнёрский сайт, не официальный сайт компании Nature’s Sunshine.</p>
     <form class="nsp-search-v22" id="homeSearchForm" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="homeSearchInput" type="search" placeholder="Название товара или артикул" autocomplete="off" aria-label="Поиск по каталогу"><button type="submit">Найти <span>→</span></button></form>
     <p class="nsp-search-note-v22">Например: Mind-Max · RU3134</p>
     <div class="nsp-hero-links-v22"><a href="#catalog/bad">Открыть каталог <span>↗</span></a><a href="https://wa.me/996999195555" target="_blank" rel="noopener">Спросить партнёра</a></div>
@@ -1020,6 +1021,7 @@ function renderPartnerPage(){return `<section class="inner-page-hero partner-her
 <label class="partner-check"><input type="checkbox" name="wasPartner"> Был(а) ранее партнёром NSP</label>
 <label class="partner-check"><input type="checkbox" name="mailing"> Я согласен(на) получать информационную рассылку по e-mail</label>
 <label class="partner-check"><input type="checkbox" name="terms" required> Я ознакомлен(а) с условиями партнёрского соглашения и маркетинг-планом *</label>
+<label class="partner-check"><input type="checkbox" name="privacyConsent" required> Я согласен(на) на обработку моих персональных данных для рассмотрения заявки *</label>
 <button class="btn btn-dark full" type="submit">Отправить заявку куратору в WhatsApp ↗</button>
 <p class="fine-print">Не вводите здесь пароль от NSP25. Для защиты ваших данных пароль и электронная подпись оформляются только в официальной защищённой системе NSP25. Адреса @icloud.com, @hotmail.com и @outlook.com могут иметь ограничения при регистрации.</p>
 </form></div></section>
@@ -1088,13 +1090,16 @@ function openQuick(product){selectedQty=1;const src=imageFor(product.sku);const 
 function makeOrderText(form){const t=cartTotals(),lines=cartLines();let seq=1;try{seq=Number(localStorage.getItem("nsp_demo_order_seq")||"0")+1;localStorage.setItem("nsp_demo_order_seq",String(seq))}catch{}const now=new Date();lastOrderId=`DEMO-${now.getFullYear()}-${String(seq).padStart(4,"0")}`;const items=lines.map((r,i)=>`${i+1}. ${r.product.name}${r.product.sku?` (${r.product.sku})`:""} — ${r.qty} × ${money(r.product.sale)} = ${money(r.qty*r.product.sale)}`).join("\n");return `НОВАЯ ЗАЯВКА ${lastOrderId}\nДата: ${now.toLocaleDateString("ru-RU")}\n\nКлиент: ${form.name}\nТелефон: ${form.phone}\nАдрес: ${form.address}\n${form.note?`Комментарий: ${form.note}\n`:""}\nТОВАРЫ:\n${items}\n\nИТОГО: ${money(t.sum)}\nPV: ${formatPv(t.pv)}\nСервисный центр: ${CONFIG.serviceCenter}`}
 
 async function getNSPSupabase(){
+  if(window.NSP_STORE_CLIENT) return window.NSP_STORE_CLIENT;
   const cfg=window.NSP_SUPABASE_CONFIG||{};
   if(!cfg.url||!cfg.publishableKey||!window.supabase?.createClient) return null;
-  return window.supabase.createClient(cfg.url,cfg.publishableKey);
+  window.NSP_STORE_CLIENT=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  return window.NSP_STORE_CLIENT;
 }
 async function persistOrderToDatabase(formData){
-  const client=await getNSPSupabase(); if(!client) return null;
+  const client=await getNSPSupabase(); if(!client) throw new Error("Магазин временно недоступен: не подключена база данных.");
   const items=cartLines().map(({product,qty})=>({product_id:product.id||null,sku:product.sku||null,quantity:Number(qty)}));
+  if(!items.length||items.some(item=>!item.product_id)) throw new Error("Каталог товаров ещё синхронизируется. Обновите страницу и повторите заказ.");
   const {data,error}=await client.functions.invoke("submit-order",{body:{customer_name:String(formData.name).trim(),phone:String(formData.phone).trim(),delivery_address:String(formData.address).trim(),note:String(formData.note||"").trim(),items}});
   if(error) throw error; if(!data?.id) throw new Error("Сервер не вернул номер заказа"); return data.id;
 }
@@ -1103,7 +1108,7 @@ async function loadProductsFromDatabase(){
   const {data,error}=await client.from("products").select("id,sku,name,category,volume,retail_price,sale_price,pv,description,image_url").eq("is_active",true).order("sort_order").order("name");
   if(error||!Array.isArray(data)||!data.length) return;
   const mapped=data.map(p=>({id:p.id,sku:p.sku,name:p.name,category:({bad:"БАД",home:"Для дома и семьи",program:"Программы",bremani:"Bremani Care"})[p.category]||p.category,volume:p.volume||"",retail:p.retail_price,sale:p.sale_price,pv:p.pv,description:p.description||"",image:p.image_url||""}));
-  const localProgram=products.find(p=>p.sku==="RU64214")||{category:"Программы",sku:"RU64214",name:"Противопаразитарная программа",volume:"Информационная программа",sale:6200,retail:8720,pv:44.46,priceNote:"Стоимость и состав набора подтверждаются перед заказом"};
+  const localProgram=mapped.find(p=>p.sku==="RU64214")||products.find(p=>p.sku==="RU64214")||{category:"Программы",sku:"RU64214",name:"Противопаразитарная программа",volume:"Информационная программа",sale:6200,retail:8720,pv:44.46,priceNote:"Стоимость и состав набора подтверждаются перед заказом"};
   products.splice(0,products.length,...mapped.filter(p=>p.sku!=="RU64214"),localProgram); renderPage();
 }
 
@@ -1127,8 +1132,8 @@ function init(){
  $("#checkoutForm").addEventListener("submit",async e=>{
   e.preventDefault();if(!cartLines().length)return;const form=e.currentTarget,data=Object.fromEntries(new FormData(form).entries());const submit=form.querySelector('button[type="submit"]');submit.disabled=true;submit.textContent="Сохраняем заказ…";
   try{lastOrderText=makeOrderText(data);const savedId=await persistOrderToDatabase(data);if(savedId){lastOrderId=`NSP-${savedId.slice(0,8).toUpperCase()}`;lastOrderText=lastOrderText.replace(/НОВАЯ ЗАЯВКА .*\n/,"НОВАЯ ЗАЯВКА "+lastOrderId+"\n");}
-  $("#receiptNumber").textContent=lastOrderId;$("#receiptText").textContent=savedId?`Заказ ${lastOrderId} сохранён. Менеджер свяжется с вами для подтверждения.`:`Заявка подготовлена для ${data.name}. Нажмите кнопку ниже, чтобы отправить её в WhatsApp.`;$("#sendWhatsApp").onclick=openWhatsApp;$("#copyOrder").onclick=async()=>{try{await navigator.clipboard.writeText(lastOrderText);showToast("Текст заявки скопирован")}catch{showToast("Не удалось скопировать текст")}};cart={};saveCart();renderCart();form.reset();openModal("receiptModal");
-  }catch(err){console.error(err);showToast("Не удалось сохранить заказ. Проверьте подключение и повторите.")}finally{submit.disabled=false;submit.innerHTML='Отправить заказ менеджеру <span>↗</span>';}});
+  $("#receiptNumber").textContent=lastOrderId;$("#receiptText").textContent=savedId?`Заказ ${lastOrderId} сохранён. Статус оплаты: не оплачен. Онлайн-оплата ожидает подключения платёжного провайдера.`:`Заявка подготовлена для ${data.name}. Нажмите кнопку ниже, чтобы отправить её в WhatsApp.`;$("#sendWhatsApp").onclick=openWhatsApp;$("#copyOrder").onclick=async()=>{try{await navigator.clipboard.writeText(lastOrderText);showToast("Текст заявки скопирован")}catch{showToast("Не удалось скопировать текст")}};cart={};saveCart();renderCart();form.reset();openModal("receiptModal");
+  }catch(err){console.error(err);showToast("Не удалось сохранить заказ. Проверьте подключение и повторите.")}finally{submit.disabled=false;submit.innerHTML='Создать заказ <span>↗</span>';}});
  $("#modalOverlay").addEventListener("click",closeAll);$$("[data-close]").forEach(b=>b.addEventListener("click",closeAll));
  document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeAll();closeAllDropdowns()}});
  document.addEventListener("click",e=>{const quick=e.target.closest("[data-quick]");const add=e.target.closest("[data-add]");if(quick){const p=findProduct(quick.dataset.quick);if(p)openQuick(p)}else if(add){const p=findProduct(add.dataset.add);if(p){const rawQty=Number.parseInt($("#detailQty")?.value||"1",10);const qty=Number.isFinite(rawQty)?Math.max(1,Math.min(99,rawQty)):1;addToCart(p,qty);}}});
@@ -1181,6 +1186,7 @@ body{color:var(--ink);background:#fff}
   <meta property="og:title" content="Nature’s Sunshine — каталог продукции в Кыргызстане">
   <meta property="og:description" content="Информационный каталог продукции и программ Nature’s Sunshine. Цены в сомах, поиск по названию и артикулу, связь с независимым партнёром в Кыргызстане.">
   <meta name="color-scheme" content="light">
+  <script src="./nsp-storefront.js" defer></script>
 </head>
 <body>
   <div class="announcement nsp-announcement-v22"><span>НЕЗАВИСИМЫЙ ПАРТНЁР NATURE’S SUNSHINE</span><i></i><span>БИШКЕК · ЦЕНЫ В СОМАХ</span></div>
@@ -1195,6 +1201,7 @@ body{color:var(--ink);background:#fff}
       <a href="#resource/how-to-order">Как заказать</a>
       <a href="#partner">Партнёрство</a>
       <a href="#company">О компании</a>
+      <a href="#company/news">Новости</a>
       <a href="#resource/contacts">Контакты</a>
     </nav>
     <div class="header-actions">
@@ -1217,10 +1224,10 @@ body{color:var(--ink);background:#fff}
 
   <div class="overlay hidden" id="modalOverlay"></div>
   <section class="modal hidden" id="quickModal" role="dialog" aria-modal="true" aria-labelledby="quickTitle"><button class="close-btn" data-close aria-label="Закрыть">×</button><div id="quickContent"></div></section>
-  <aside class="cart-drawer" id="cartDrawer" aria-label="Корзина" aria-hidden="true"><div class="drawer-head"><div><p class="eyebrow">ВАШ ВЫБОР</p><h2>Корзина <span id="drawerCount">(0)</span></h2></div><button class="close-btn" id="closeCart" aria-label="Закрыть корзину">×</button></div><div class="cart-items" id="cartItems"></div><div class="cart-bottom"><div class="cart-total"><span>Итого</span><b id="cartTotal">0 сом</b></div><p class="pv-total" id="cartPv">0 PV</p><button class="btn btn-dark full" id="checkoutBtn">Оформить заказ <span>↗</span></button><small>Для отправки заявки потребуется подтверждение через WhatsApp.</small></div></aside>
-  <section class="modal checkout-modal hidden" id="checkoutModal" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle"><button class="close-btn" data-close aria-label="Закрыть">×</button><p class="eyebrow">ОФОРМЛЕНИЕ</p><h2 id="checkoutTitle">Ваши данные</h2><div class="checkout-summary" id="checkoutSummary"></div><form id="checkoutForm"><label>Имя и фамилия<input name="name" required autocomplete="name" placeholder="Как к вам обращаться"></label><label>Телефон<input name="phone" required autocomplete="tel" placeholder="+996 ..."></label><label>Адрес доставки<input name="address" required autocomplete="street-address" placeholder="Город, улица, дом"></label><label>Комментарий<textarea name="note" rows="3" placeholder="Удобное время, пожелания"></textarea></label><section class="payment-prep" aria-label="Онлайн-оплата"><div class="payment-prep-head"><span class="payment-prep-icon" aria-hidden="true">▣</span><div><h3>Безопасная онлайн-оплата</h3><p>Подготовлено место для подключения платёжного провайдера.</p></div></div><div class="payment-method-preview"><span><b>▣</b> Банковская карта</span><span><b>▦</b> QR-оплата</span></div><span class="payment-status">ПРОВАЙДЕР ЕЩЁ НЕ ПОДКЛЮЧЁН</span><p style="margin-top:10px">Сейчас заказ отправляется менеджеру для подтверждения. После подключения провайдера здесь появится защищённая оплата и автоматическое подтверждение платежа.</p></section>
-<button class="btn btn-dark full" type="submit">Отправить заказ менеджеру <span>↗</span></button><p class="fine-print">Сейчас заказ формируется как заявка в WhatsApp. Онлайн-оплата и автоматическое подтверждение будут подключены отдельно после выбора платёжного провайдера и заключения договора.</p></form></section>
-  <section class="modal receipt-modal hidden" id="receiptModal" role="dialog" aria-modal="true" aria-labelledby="receiptTitle"><button class="close-btn" data-close aria-label="Закрыть">×</button><p class="eyebrow">ЗАЯВКА ПОДГОТОВЛЕНА</p><h2 id="receiptTitle">Проверьте заказ</h2><div class="receipt-number" id="receiptNumber"></div><p id="receiptText"></p><div class="receipt-actions"><button class="btn btn-dark" id="sendWhatsApp">Открыть WhatsApp ↗</button><button class="btn btn-outline" id="copyOrder">Скопировать текст</button></div><p class="fine-print">Номер заявки в демонстрационной версии создаётся локально в браузере и не является серверным номером заказа.</p></section>
+  <aside class="cart-drawer" id="cartDrawer" aria-label="Корзина" aria-hidden="true"><div class="drawer-head"><div><p class="eyebrow">ВАШ ВЫБОР</p><h2>Корзина <span id="drawerCount">(0)</span></h2></div><button class="close-btn" id="closeCart" aria-label="Закрыть корзину">×</button></div><div class="cart-items" id="cartItems"></div><div class="cart-bottom"><div class="cart-total"><span>Итого</span><b id="cartTotal">0 сом</b></div><p class="pv-total" id="cartPv">0 PV</p><button class="btn btn-dark full" id="checkoutBtn">Оформить заказ <span>↗</span></button><small>Заказы сохраняются в системе магазина. Статус оплаты будет отображаться в личном кабинете.</small></div></aside>
+  <section class="modal checkout-modal hidden" id="checkoutModal" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle"><button class="close-btn" data-close aria-label="Закрыть">×</button><p class="eyebrow">ОФОРМЛЕНИЕ</p><h2 id="checkoutTitle">Ваши данные</h2><div class="checkout-summary" id="checkoutSummary"></div><form id="checkoutForm"><label>Имя и фамилия<input name="name" required autocomplete="name" placeholder="Как к вам обращаться"></label><label>Телефон<input name="phone" required autocomplete="tel" placeholder="+996 ..."></label><label>Адрес доставки<input name="address" required autocomplete="street-address" placeholder="Город, улица, дом"></label><label>Комментарий<textarea name="note" rows="3" placeholder="Удобное время, пожелания"></textarea></label><section class="payment-prep" aria-label="Онлайн-оплата"><div class="payment-prep-head"><span class="payment-prep-icon" aria-hidden="true">▣</span><div><h3>Безопасная онлайн-оплата</h3><p>Подготовлено место для подключения платёжного провайдера.</p></div></div><div class="payment-method-preview"><span><b>▣</b> Банковская карта</span><span><b>▦</b> QR-оплата</span></div><span class="payment-status">ОНЛАЙН-ОПЛАТА ЕЩЁ НЕ ПОДКЛЮЧЕНА</span><p style="margin-top:10px">Заказ сейчас будет сохранён в системе как неоплаченный. Чтобы принимать оплату картой и QR, необходимо подключить интернет-эквайринг банка или платёжного провайдера и настроить серверное подтверждение платежа.</p></section>
+<button class="btn btn-dark full" type="submit">Отправить заказ менеджеру <span>↗</span></button><p class="fine-print">Заказ сохраняется в базе магазина. Онлайн-оплата и автоматическое подтверждение станут доступны после заключения договора с платёжным провайдером и настройки серверной проверки платежей.</p></form></section>
+  <section class="modal receipt-modal hidden" id="receiptModal" role="dialog" aria-modal="true" aria-labelledby="receiptTitle"><button class="close-btn" data-close aria-label="Закрыть">×</button><p class="eyebrow">ЗАКАЗ СОЗДАН</p><h2 id="receiptTitle">Проверьте заказ</h2><div class="receipt-number" id="receiptNumber"></div><p id="receiptText"></p><div class="receipt-actions"><button class="btn btn-dark" id="sendWhatsApp">Открыть WhatsApp ↗</button><button class="btn btn-outline" id="copyOrder">Скопировать текст</button></div><p class="fine-print">Номер заказа создаётся сервером магазина. Статус оплаты отображается в личном кабинете после входа.</p></section>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 
