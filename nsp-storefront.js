@@ -202,26 +202,23 @@
     } catch(err) { var box=$("#nspNewsList"); if(box) box.innerHTML='<div class="nsp-ext-card nsp-ext-alert error">' + esc(err.message || "Не удалось загрузить публикации.") + '</div>'; }
   }
 
-  function partnerLeadSubmit(form) {
-    if (!form || form.dataset.nspBound === "1") return;
-    form.dataset.nspBound = "1";
-    form.addEventListener("submit", async function(e) {
-      e.preventDefault(); e.stopImmediatePropagation();
-      var f = new FormData(form), btn = form.querySelector('[type="submit"]');
-      var note = form.querySelector("[data-partner-notice]");
-      if (!note) { note=document.createElement("div"); note.setAttribute("data-partner-notice",""); note.className="fine-print"; form.appendChild(note); }
-      var payload = {sponsorId:"7742321",fullName:String(f.get("fullName")||"").trim(),region:String(f.get("region")||"").trim(),locality:String(f.get("locality")||"").trim(),serviceCenter:String(f.get("serviceCenter")||"").trim(),mobile:String(f.get("mobile")||"").trim(),address:String(f.get("address")||"").trim(),email:String(f.get("email")||"").trim(),wasPartner:f.get("wasPartner")==="on",mailing:f.get("mailing")==="on",terms:f.get("terms")==="on",privacyConsent:f.get("privacyConsent")==="on",website:""};
-      btn.disabled=true; btn.textContent="Отправляем заявку…"; note.textContent="";
-      try {
-        var result=await db.functions.invoke("submit-partner-lead",{body:payload});
-        if(result.error) throw result.error;
-        if(!result.data || !result.data.id) throw new Error("Сервер не подтвердил получение заявки.");
-        form.reset(); note.textContent="Заявка принята и сохранена. Куратор свяжется с вами по указанному телефону.";
-      } catch(err) { note.textContent=err.message || "Не удалось отправить заявку. Попробуйте позже."; note.style.color="#a83232"; }
-      finally { btn.disabled=false; btn.textContent="Отправить заявку"; }
-    }, true);
+  async function partnerLeadSubmit(e) {
+    var form=e.target;
+    e.preventDefault(); e.stopImmediatePropagation();
+    var f = new FormData(form), btn = form.querySelector('[type="submit"]');
+    var note = form.querySelector("[data-partner-notice]");
+    if (!note) { note=document.createElement("div"); note.setAttribute("data-partner-notice",""); note.className="fine-print"; form.appendChild(note); }
+    var payload = {sponsorId:"7742321",fullName:String(f.get("fullName")||"").trim(),region:String(f.get("region")||"").trim(),locality:String(f.get("locality")||"").trim(),serviceCenter:String(f.get("serviceCenter")||"").trim(),mobile:String(f.get("mobile")||"").trim(),address:String(f.get("address")||"").trim(),email:String(f.get("email")||"").trim(),wasPartner:f.get("wasPartner")==="on",mailing:f.get("mailing")==="on",terms:f.get("terms")==="on",privacyConsent:f.get("privacyConsent")==="on",website:""};
+    btn.disabled=true; btn.textContent="Отправляем заявку…"; note.textContent="";
+    try {
+      var result=await db.functions.invoke("submit-partner-lead",{body:payload});
+      if(result.error) throw result.error;
+      if(!result.data || !result.data.id) throw new Error("Сервер не подтвердил получение заявки.");
+      form.reset(); note.textContent="Заявка принята и сохранена. Куратор свяжется с вами по указанному телефону.";
+    } catch(err) { note.textContent=err.message || "Не удалось отправить заявку. Попробуйте позже."; note.style.color="#a83232"; }
+    finally { btn.disabled=false; btn.textContent="Отправить заявку"; }
   }
-  document.addEventListener("submit",function(e){if(e.target && e.target.id==="partnerLeadForm") partnerLeadSubmit(e.target);},true);
+  document.addEventListener("submit",function(e){if(e.target && e.target.id==="partnerLeadForm") partnerLeadSubmit(e);},true);
 
   async function syncAdminLink(s) {
     var nav = $("#mainNav"), old = $("#nspAdminLink");
