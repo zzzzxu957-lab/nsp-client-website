@@ -1097,6 +1097,7 @@ async function getNSPSupabase(){
 async function persistOrderToDatabase(formData){
   const client=await getNSPSupabase(); if(!client) throw new Error("Магазин временно недоступен: не подключена база данных.");
   const items=cartLines().map(({product,qty})=>({product_id:product.id||null,sku:product.sku||null,quantity:Number(qty)}));
+  if(!items.length||items.some(item=>!item.product_id)) throw new Error("Каталог товаров ещё синхронизируется. Обновите страницу и повторите заказ.");
   const {data,error}=await client.functions.invoke("submit-order",{body:{customer_name:String(formData.name).trim(),phone:String(formData.phone).trim(),delivery_address:String(formData.address).trim(),note:String(formData.note||"").trim(),items}});
   if(error) throw error; if(!data?.id) throw new Error("Сервер не вернул номер заказа"); return data.id;
 }
@@ -1105,7 +1106,7 @@ async function loadProductsFromDatabase(){
   const {data,error}=await client.from("products").select("id,sku,name,category,volume,retail_price,sale_price,pv,description,image_url").eq("is_active",true).order("sort_order").order("name");
   if(error||!Array.isArray(data)||!data.length) return;
   const mapped=data.map(p=>({id:p.id,sku:p.sku,name:p.name,category:({bad:"БАД",home:"Для дома и семьи",program:"Программы",bremani:"Bremani Care"})[p.category]||p.category,volume:p.volume||"",retail:p.retail_price,sale:p.sale_price,pv:p.pv,description:p.description||"",image:p.image_url||""}));
-  const localProgram=products.find(p=>p.sku==="RU64214")||{category:"Программы",sku:"RU64214",name:"Противопаразитарная программа",volume:"Информационная программа",sale:6200,retail:8720,pv:44.46,priceNote:"Стоимость и состав набора подтверждаются перед заказом"};
+  const localProgram=mapped.find(p=>p.sku==="RU64214")||products.find(p=>p.sku==="RU64214")||{category:"Программы",sku:"RU64214",name:"Противопаразитарная программа",volume:"Информационная программа",sale:6200,retail:8720,pv:44.46,priceNote:"Стоимость и состав набора подтверждаются перед заказом"};
   products.splice(0,products.length,...mapped.filter(p=>p.sku!=="RU64214"),localProgram); renderPage();
 }
 
