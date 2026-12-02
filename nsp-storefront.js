@@ -117,7 +117,6 @@
           var login = await db.auth.signInWithPassword({email:email,password:password});
           if (login.error) throw login.error;
           sessionNow = login.data.session;
-          await saveProfile(login.data.user.user_metadata.full_name || "", login.data.user.user_metadata.phone || "");
           await renderAccount();
         }
       } catch (err) { showNotice(note, err.message || "Не удалось выполнить запрос.", true); }
