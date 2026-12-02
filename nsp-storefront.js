@@ -210,7 +210,7 @@
       var f = new FormData(form), btn = form.querySelector('[type="submit"]');
       var note = form.querySelector("[data-partner-notice]");
       if (!note) { note=document.createElement("div"); note.setAttribute("data-partner-notice",""); note.className="fine-print"; form.appendChild(note); }
-      var payload = {sponsorId:"7742321",fullName:String(f.get("fullName")||"").trim(),region:String(f.get("region")||"").trim(),locality:String(f.get("locality")||"").trim(),serviceCenter:String(f.get("serviceCenter")||"").trim(),mobile:String(f.get("mobile")||"").trim(),address:String(f.get("address")||"").trim(),email:String(f.get("email")||"").trim(),wasPartner:f.get("wasPartner")==="on",mailing:f.get("mailing")==="on",terms:f.get("terms")==="on",website:""};
+      var payload = {sponsorId:"7742321",fullName:String(f.get("fullName")||"").trim(),region:String(f.get("region")||"").trim(),locality:String(f.get("locality")||"").trim(),serviceCenter:String(f.get("serviceCenter")||"").trim(),mobile:String(f.get("mobile")||"").trim(),address:String(f.get("address")||"").trim(),email:String(f.get("email")||"").trim(),wasPartner:f.get("wasPartner")==="on",mailing:f.get("mailing")==="on",terms:f.get("terms")==="on",privacyConsent:f.get("privacyConsent")==="on",website:""};
       btn.disabled=true; btn.textContent="Отправляем заявку…"; note.textContent="";
       try {
         var result=await db.functions.invoke("submit-partner-lead",{body:payload});
