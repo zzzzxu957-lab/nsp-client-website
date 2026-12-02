@@ -192,7 +192,8 @@
   async function renderNewsPage(category) {
     var isPartner = category === "partner-news";
     var title = isPartner ? "Новости партнёров" : "Новости компании";
-    $("#pageRoot").innerHTML = '<section class="nsp-ext-page"><header><div class="nsp-ext-kicker">ИНФОРМАЦИОННЫЙ РАЗДЕЛ</div><h1>' + title + '</h1><p class="nsp-ext-lead">' + (isPartner ? "События, публикации и объявления партнёрского сообщества." : "Новости и обновления компании.") + '</p></header><div id="nspNewsList"><div class="nsp-ext-card">Загружаем публикации…</div></div></section>';
+    $("#pageRoot").innerHTML = '<section class="nsp-ext-page"><header><div class="nsp-ext-kicker">ИНФОРМАЦИОННЫЙ РАЗДЕЛ</div><h1>' + title + '</h1><p class="nsp-ext-lead">' + (isPartner ? "События, публикации и объявления партнёрского сообщества." : "Новости и обновления компании.") + '</p><p class="nsp-ext-note"><a href="#company/' + (isPartner ? "news" : "partner-news") + '">' + (isPartner ? "Новости компании" : "Новости партнёров") + ' →</a></p></header><div id="nspNewsList"><div class="nsp-ext-card">Загружаем публикации…</div></div></section>';
+document.title=title+" — независимый партнёр NSP";
     try {
       var result = await db.from("news_posts").select("id,title,excerpt,body,image_url,author,published_at,created_at").eq("category",category).eq("is_published",true).order("published_at",{ascending:false}).limit(50);
       if (result.error) throw result.error;
@@ -362,11 +363,13 @@
   var originalRender = window.renderPage;
   if (typeof originalRender === "function") {
     window.renderPage = function () {
-      var route = (location.hash.replace(/^#/,"").split("/")[0] || "home");
+      var routeParts = (location.hash.replace(/^#/,"").split("/") || ["home"]);
+      var route = routeParts[0] || "home", subRoute = routeParts[1] || "";
       if (route === "account") renderAccount();
       else if (route === "consultation") renderConsultation();
       else if (route === "admin") renderAdmin();
       else if (route === "news" || route === "partner-news") renderNewsPage(route);
+      else if ((route === "company" || route === "resource") && (subRoute === "news" || subRoute === "partner-news")) renderNewsPage(subRoute);
       else originalRender();
     };
   }
